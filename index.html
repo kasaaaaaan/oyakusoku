@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#fff7e8">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<title>おやくそくボード</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: "Hiragino Maru Gothic ProN", "BIZ UDPGothic", "Noto Sans JP", sans-serif;
+    background: #fff7e8; color: #3b2f2a;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 10px 18px; }
+  h1 { font-size: 22px; margin: 0; color: #8a6d5c; font-weight: 700; }
+  #gear {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; background: transparent;
+    font-size: 22px; opacity: .35; touch-action: none;
+  }
+  #gear.pressing { opacity: 1; background: #f0e0c8; }
+
+  #board { flex: 1; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 16px 20px; }
+  .card {
+    background: #fff; border-radius: 26px; box-shadow: 0 4px 0 #e8d6bd;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    width: 120px; height: 150px; transition: all .35s;
+  }
+  .card .icon { font-size: 52px; line-height: 1; }
+  .card .label { font-size: 20px; font-weight: 700; margin-top: 8px; }
+  .card.done { opacity: .45; }
+  .card.done .icon::after { content: " ✔"; font-size: 28px; color: #3d9a5b; }
+  .card.now {
+    width: min(46vw, 420px); height: min(74vh, 460px);
+    box-shadow: 0 6px 0 #e8b86b; outline: 6px solid #ffc861;
+  }
+  .card.now .icon { font-size: 120px; }
+  .card.now .label { font-size: 40px; margin: 14px 0 18px; }
+  .arrow { font-size: 28px; color: #d8c2a4; }
+
+  .dots { display: flex; gap: 16px; }
+  .dot {
+    width: 72px; height: 72px; border-radius: 50%; border: 0;
+    background: #ff8a5c; box-shadow: 0 5px 0 #d8603a; transition: transform .2s, opacity .3s;
+  }
+  .dot.next { animation: bob 1.2s ease-in-out infinite; }
+  .dot.used { background: #eee2d2; box-shadow: none; transform: scale(.7); }
+  .donebtn {
+    font: inherit; font-size: 30px; font-weight: 700; color: #fff;
+    background: #3d9a5b; border: 0; border-radius: 40px; padding: 16px 40px; box-shadow: 0 5px 0 #2a7442;
+  }
+  .dot:active:not(.used), .donebtn:active { transform: translateY(4px); box-shadow: none; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+
+  #finish { text-align: center; }
+  #finish .big { font-size: 110px; }
+  #finish p { font-size: 36px; font-weight: 700; margin: 10px 0; }
+
+  #toast {
+    position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(.8);
+    background: #fff; border-radius: 30px; padding: 26px 44px; font-size: 40px; font-weight: 700;
+    box-shadow: 0 10px 30px rgba(0,0,0,.15); opacity: 0; pointer-events: none; transition: all .3s; text-align: center;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  /* おとなモード */
+  #adult { position: fixed; inset: 0; background: #fff; overflow: auto; padding: 18px 22px 40px; display: none; font-size: 18px; }
+  #adult.open { display: block; }
+  #adult h2 { margin: 6px 0 14px; font-size: 22px; }
+  #adult .row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid #eee; }
+  #adult select, #adult input { font: inherit; padding: 6px; }
+  #adult input.lbl { width: 9em; }
+  #adult input.cnt { width: 4em; }
+  #adult button { font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid #ccc; background: #fafafa; }
+  #adult button.primary { background: #3d9a5b; color: #fff; border-color: #3d9a5b; }
+  #adult .bar { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0; }
+  #adult .hint { color: #777; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>おやくそくボード</h1>
+  <button id="gear" aria-label="おとなモード（ながおし）">⚙️</button>
+</header>
+<main id="board"></main>
+<div id="toast"></div>
+
+<section id="adult" aria-label="おとなモード">
+  <h2>おとなモード</h2>
+  <p class="hint">「かず」はテレビの本数のように、○を押して消す数です。0にすると「できた！」ボタンになります。</p>
+  <div id="rows"></div>
+  <div class="bar">
+    <button id="add">＋ カードをふやす</button>
+  </div>
+  <div class="bar">
+    <button id="back1">ひとつ もどす</button>
+    <button id="restart">きょうを はじめから</button>
+    <button id="defaults">さいしょの ならびに もどす</button>
+  </div>
+  <div class="bar">
+    <button id="close" class="primary">ほぞんして とじる</button>
+  </div>
+</section>
+
+<script>
+// ---- 中身（画面に依存しない部分） ----
+const ICONS = [['📺','テレビ'],['🛁','おふろ'],['📖','えほん'],['🌙','ねんね'],['🍙','ごはん'],['🪥','はみがき'],
+  ['👕','おきがえ'],['🧸','おかたづけ'],['🚽','トイレ'],['🎨','おえかき'],['🧩','あそぶ'],['🚗','おでかけ']];
+const DEFAULT_CARDS = [
+  { icon: '📺', label: 'テレビ', count: 3 },
+  { icon: '🛁', label: 'おふろ', count: 0 },
+  { icon: '📖', label: 'えほん', count: 0 },
+  { icon: '🌙', label: 'ねんね', count: 0 },
+];
+
+function todayStr(d = new Date()) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+// 子どもが1回押したとき。進めたら true
+function tap(st, cards) {
+  if (st.idx >= cards.length) return false;
+  const c = cards[st.idx];
+  if (c.count > 0 && st.used < c.count - 1) { st.used++; return true; }
+  st.idx++; st.used = 0;
+  return true;
+}
+
+// おとながひとつもどす
+function back(st, cards) {
+  if (st.used > 0) { st.used--; return; }
+  if (st.idx === 0) return;
+  st.idx--;
+  const c = cards[st.idx];
+  st.used = c.count > 0 ? c.count - 1 : 0;
+}
+
+// ---- 保存 ----
+function loadCards() {
+  try { const v = JSON.parse(localStorage.getItem('oyakusoku.cards')); if (Array.isArray(v) && v.length) return v; } catch (e) {}
+  return structuredClone(DEFAULT_CARDS);
+}
+function loadState() {
+  try { const v = JSON.parse(localStorage.getItem('oyakusoku.today')); if (v && v.date === todayStr()) return v; } catch (e) {}
+  return { date: todayStr(), idx: 0, used: 0 };
+}
+let cards = loadCards();
+let st = loadState();
+const save = () => {
+  localStorage.setItem('oyakusoku.cards', JSON.stringify(cards));
+  localStorage.setItem('oyakusoku.today', JSON.stringify(st));
+};
+
+// ---- 音と声 ----
+let ac;
+function beep(freqs) {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach((f, i) => {
+      const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + i * 0.13;
+      o.frequency.value = f; o.type = 'sine';
+      g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.32);
+    });
+  } catch (e) {}
+}
+function say(text) {
+  // Fireに日本語の声がない場合は音だけになる
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = 0.9;
+  speechSynthesis.speak(u);
+}
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.innerHTML = text; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+// ---- 子どもの画面 ----
+const board = document.getElementById('board');
+let locked = false; // 連打よけ
+
+function render() {
+  board.innerHTML = '';
+  if (st.idx >= cards.length) {
+    board.innerHTML = '<div id="finish"><div class="big">🌟</div><p>きょうも ぜんぶ できたね</p></div>';
+    return;
+  }
+  cards.forEach((c, i) => {
+    if (i > 0) board.insertAdjacentHTML('beforeend', '<div class="arrow">▶</div>');
+    const el = document.createElement('div');
+    el.className = 'card' + (i < st.idx ? ' done' : i === st.idx ? ' now' : '');
+    el.innerHTML = `<div class="icon">${c.icon}</div><div class="label">${c.label}</div>`;
+    if (i === st.idx) {
+      if (c.count > 0) {
+        const dots = document.createElement('div'); dots.className = 'dots';
+        for (let k = 0; k < c.count; k++) {
+          const b = document.createElement('button');
+          b.className = 'dot' + (k < st.used ? ' used' : k === st.used ? ' next' : '');
+          b.setAttribute('aria-label', `${c.label} ${k + 1}`);
+          if (k === st.used) b.onclick = onTap;
+          dots.appendChild(b);
+        }
+        el.appendChild(dots);
+      } else {
+        const b = document.createElement('button'); b.className = 'donebtn'; b.textContent = 'できた！';
+        b.onclick = onTap; el.appendChild(b);
+      }
+    }
+    board.appendChild(el);
+  });
+}
+
+function onTap() {
+  if (locked) return;
+  locked = true; setTimeout(() => (locked = false), 900);
+  const before = st.idx;
+  tap(st, cards); save();
+  if (st.idx === before) {
+    const left = cards[st.idx].count - st.used;
+    beep([660]); say(`あと ${left}`);
+  } else if (st.idx < cards.length) {
+    const prev = cards[before], next = cards[st.idx];
+    beep([523, 659, 784]);
+    toast(`${prev.label} おしまい<br>つぎは ${next.icon} ${next.label}`);
+    say(`${prev.label} おしまい。つぎは ${next.label} だよ`);
+  } else {
+    beep([523, 659, 784, 1046]); say('きょうも ぜんぶ できたね');
+  }
+  render();
+}
+
+// 日付が変わったら はじめから
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && st.date !== todayStr()) { st = { date: todayStr(), idx: 0, used: 0 }; save(); render(); }
+});
+
+// ---- おとなモード（歯車を1.5秒ながおし） ----
+const gear = document.getElementById('gear'), adult = document.getElementById('adult');
+let pressT;
+gear.addEventListener('pointerdown', () => { gear.classList.add('pressing'); pressT = setTimeout(openAdult, 1500); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => gear.addEventListener(ev, () => { gear.classList.remove('pressing'); clearTimeout(pressT); }));
+
+let draft;
+function openAdult() { gear.classList.remove('pressing'); draft = structuredClone(cards); drawRows(); adult.classList.add('open'); }
+function drawRows() {
+  const rows = document.getElementById('rows'); rows.innerHTML = '';
+  draft.forEach((c, i) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const sel = document.createElement('select');
+    ICONS.forEach(([ic]) => sel.add(new Option(ic, ic, false, ic === c.icon)));
+    sel.onchange = () => { c.icon = sel.value; const hit = ICONS.find(x => x[0] === sel.value); if (hit && (!lbl.value || ICONS.some(x => x[1] === lbl.value))) lbl.value = c.label = hit[1]; };
+    const lbl = document.createElement('input'); lbl.className = 'lbl'; lbl.value = c.label; lbl.oninput = () => (c.label = lbl.value);
+    const cnt = document.createElement('input'); cnt.className = 'cnt'; cnt.type = 'number'; cnt.min = 0; cnt.max = 6; cnt.value = c.count;
+    cnt.oninput = () => (c.count = Math.max(0, Math.min(6, parseInt(cnt.value) || 0)));
+    const btn = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; return b; };
+    const move = d => { const j = i + d; if (j < 0 || j >= draft.length) return; [draft[i], draft[j]] = [draft[j], draft[i]]; drawRows(); };
+    r.append(sel, lbl, document.createTextNode('かず'), cnt,
+      btn('↑', () => move(-1)), btn('↓', () => move(1)),
+      btn('けす', () => { if (draft.length > 1) { draft.splice(i, 1); drawRows(); } }));
+    rows.appendChild(r);
+  });
+}
+document.getElementById('add').onclick = () => { draft.push({ icon: '🧸', label: 'おかたづけ', count: 0 }); drawRows(); };
+document.getElementById('defaults').onclick = () => { draft = structuredClone(DEFAULT_CARDS); drawRows(); };
+document.getElementById('back1').onclick = () => { back(st, cards); save(); render(); toast('ひとつ もどしました'); };
+document.getElementById('restart').onclick = () => { st = { date: todayStr(), idx: 0, used: 0 }; save(); render(); toast('はじめから'); };
+document.getElementById('close').onclick = () => {
+  const changed = JSON.stringify(draft) !== JSON.stringify(cards);
+  cards = draft.map(c => ({ ...c, label: c.label.trim() || '？' }));
+  if (changed) st = { date: todayStr(), idx: 0, used: 0 }; // ならびを変えたら きょうは はじめから
+  save(); render(); adult.classList.remove('open');
+};
+
+// ---- ?test で中身の確認 ----
+if (location.search.includes('test')) {
+  const cs = DEFAULT_CARDS, s = { idx: 0, used: 0 };
+  tap(s, cs); console.assert(s.idx === 0 && s.used === 1, 'テレビ1本');
+  tap(s, cs); tap(s, cs); console.assert(s.idx === 1 && s.used === 0, 'テレビ3本でおふろへ');
+  back(s, cs); console.assert(s.idx === 0 && s.used === 2, 'もどすとテレビ残り1');
+  tap(s, cs); tap(s, cs); tap(s, cs); tap(s, cs); console.assert(s.idx === 4, 'ぜんぶできた');
+  console.assert(tap(s, cs) === false, 'おわったあとは進まない');
+  console.log('self-check done');
+}
+
+render();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
