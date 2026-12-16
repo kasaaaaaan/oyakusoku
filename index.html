@@ -64,6 +64,14 @@
   .tcard.sm { height: 300px; gap: 14px; } .tcard.sm .e { font-size: 120px; }
   .owaru { height: 84px; border-radius: 28px; border: 4px solid #D8C59A; background: #fff; font-size: 36px; font-weight: 800; color: #6B5B45; }
   .owaru:active { transform: translateY(4px); }
+  .tpm { display: flex; gap: 14px; } .tpm .owaru { flex: 1; font-size: 32px; padding: 0; }
+  .mini { touch-action: none; }
+  .mini.drag { z-index: 3; box-shadow: 0 16px 20px rgba(0,0,0,.3); }
+  #info { position: absolute; inset: 0; background: rgba(43,33,24,.45); display: none; align-items: center; justify-content: center; z-index: 8; }
+  #info.open { display: flex; }
+  #info .box { width: 660px; border-radius: 40px; padding: 30px 34px; display: flex; gap: 28px; align-items: center; box-shadow: 0 12px 0 rgba(0,0,0,.22); }
+  #info .e { font-size: 150px; line-height: 1; }
+  #info .d { font-size: 38px; font-weight: 800; line-height: 1.45; margin-top: 16px; }
   .dialbtn { border: 0; padding: 0; background: none; border-radius: 50%; }
   .pyon { animation: pyon .4s; }
   @keyframes pyon { 40% { transform: scale(1.04); } }
@@ -119,7 +127,7 @@
   #adult .grow { flex: 1; font-weight: 800; }
   #adult .hint { color: #6B5B45; font-size: 15px; margin: 4px 0 0; }
   #adult .bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  #adult input.name { width: 8em; } #adult input.min { width: 4.5em; }
+  #adult input.name { width: 8em; } #adult input.desc { width: 13em; } #adult input.min { width: 4.5em; }
   #adult label { display: flex; align-items: center; gap: 6px; }
   #adult input[type=checkbox] { min-height: 0; width: 24px; height: 24px; margin: 0; }
 </style>
@@ -129,6 +137,7 @@
   <div id="screen"></div>
   <button id="gear" aria-label="おとなモード（1.5びょう ながおし）">⚙</button>
   <div id="toast"></div>
+  <div id="info"></div>
 </div>
 <div id="adult" aria-label="おとなモード"></div>
 
@@ -139,17 +148,17 @@ const COLORS = { orange: ['オレンジ', '#FFA94D'], yellow: ['きいろ', '#FF
   ygreen: ['きみどり', '#A8D84E'], red: ['あか', '#FF7B7B'], navy: ['こん', '#7F8CC9'] };
 const ICONS = ['🍪','🍙','🤸','📺','🧸','🛁','🚽','🪥','👕','📖','🌙','🎨','🧩','🚗','🥛','🍎','🎵','🐶','🧼','💊'];
 const DEFAULT_CARDS = [
-  { id: 'oyatsu', icon: '🍪', label: 'おやつ', color: 'orange', kind: 'done' },
-  { id: 'gohan', icon: '🍙', label: 'ごはん', color: 'yellow', kind: 'done' },
-  { id: 'taiso', icon: '🤸', label: 'たいそう', color: 'green', kind: 'timer', min: 5 },
-  { id: 'tv', icon: '📺', label: 'テレビ', color: 'blue', kind: 'timer', min: 60, early: true },
-  { id: 'katazuke', icon: '🧸', label: 'おかたづけ', color: 'brown', kind: 'done' },
-  { id: 'ofuro', icon: '🛁', label: 'おふろ', color: 'lblue', kind: 'done' },
-  { id: 'toilet', icon: '🚽', label: 'トイレ', color: 'purple', kind: 'done' },
-  { id: 'hamigaki', icon: '🪥', label: 'はみがき', color: 'pink', kind: 'done' },
-  { id: 'kigae', icon: '👕', label: 'おきがえ', color: 'ygreen', kind: 'done' },
-  { id: 'ehon', icon: '📖', label: 'えほん', color: 'red', kind: 'done' },
-  { id: 'nenne', icon: '🌙', label: 'ねんね', color: 'navy', kind: 'end' },
+  { id: 'oyatsu', icon: '🍪', label: 'おやつ', color: 'orange', kind: 'done', desc: 'すわって たべる' },
+  { id: 'gohan', icon: '🍙', label: 'ごはん', color: 'yellow', kind: 'done', desc: 'いただきます して たべる' },
+  { id: 'taiso', icon: '🤸', label: 'たいそう', color: 'green', kind: 'timer', min: 5, desc: 'からだを うごかす' },
+  { id: 'tv', icon: '📺', label: 'テレビ', color: 'blue', kind: 'timer', min: 60, early: true, desc: 'タイマーが なったら おしまい' },
+  { id: 'katazuke', icon: '🧸', label: 'おかたづけ', color: 'brown', kind: 'done', desc: 'おもちゃを もとの ばしょへ' },
+  { id: 'ofuro', icon: '🛁', label: 'おふろ', color: 'lblue', kind: 'done', desc: 'からだと あたまを あらう' },
+  { id: 'toilet', icon: '🚽', label: 'トイレ', color: 'purple', kind: 'done', desc: 'ねる まえに トイレ' },
+  { id: 'hamigaki', icon: '🪥', label: 'はみがき', color: 'pink', kind: 'done', desc: 'うえと したを みがく' },
+  { id: 'kigae', icon: '👕', label: 'おきがえ', color: 'ygreen', kind: 'done', desc: 'パジャマに きがえる' },
+  { id: 'ehon', icon: '📖', label: 'えほん', color: 'red', kind: 'done', desc: 'すきな えほんを よむ' },
+  { id: 'nenne', icon: '🌙', label: 'ねんね', color: 'navy', kind: 'end', desc: 'おふとんに はいって おやすみ' },
 ];
 // order：おやがきめる では並び、じぶんできめる では「きょう使うカード」（順番は子どもが決める）
 const DEFAULT_SETTINGS = { mode: 'oya', cards: DEFAULT_CARDS, order: ['gohan','taiso','tv','ofuro','toilet','hamigaki','ehon'], guard: 3, bedtime: '20:00' };
@@ -169,6 +178,19 @@ function canPick(isEarly, p, L, guard, kTotal, kLeft) {
 }
 // タイマーの残り（ミリ秒）。開始時刻から計算するので、画面が消えてもずれない
 function timerLeft(start, min, now) { return Math.max(0, start + min * 60000 - now); }
+// 上の列で from 番目を to 番目へ動かす。動かせるのは lo 番目（いまのカード）から、ねんねの手前まで
+function moveCard(seq, from, to, lo) {
+  const hi = seq.length - 2;
+  if (from < lo || from > hi) return seq;
+  const s = [...seq], [x] = s.splice(from, 1);
+  s.splice(Math.max(lo, Math.min(hi, to)), 0, x);
+  return s;
+}
+// ＋／−を押したあとの「足した分」。残りは1分〜60分（文字盤1周）におさめる
+function adjExtra(extra, step, start, min, now) {
+  const left = Math.max(60000, Math.min(3600000, start + (min + extra + step) * 60000 - now));
+  return (now + left - start) / 60000 - min;
+}
 // 時計の紺色の部分：ねんねまで60分以内なら、長い針の角度で [はじめ, おわり]。それ以外は null
 function minuteSector(now, bedtime) {
   const [h, m] = bedtime.split(':').map(Number);
@@ -205,9 +227,14 @@ async function idbSet(k, v) { const d = await dbp; if (d) d.transaction('kv', 'r
 function newDay() {
   return { date: todayStr(), seq: set.mode === 'oya' ? [...dayIds(set), 'nenne'] : null, idx: 0, timerStart: null, chimed: false, picks: [] };
 }
-let set = parseSettings(localStorage.getItem('oyakusoku2.settings')) || structuredClone(DEFAULT_SETTINGS);
+const APP_VER = 'v5';
+let set = parseSettings(localStorage.getItem('oyakusoku2.settings'));
+let loadedFrom = set ? '予備（localStorage）' : 'なし（さいしょの設定）'; // 確認用：開いたとき、どこから読めたか
+set = set || structuredClone(DEFAULT_SETTINGS);
 let today = parseToday(localStorage.getItem('oyakusoku2.today')) || newDay();
+let loadedSavedAt = set.savedAt || 0;
 function save() {
+  set.savedAt = Date.now();
   const s = JSON.stringify(set), t = JSON.stringify(today);
   idbSet('settings', s); idbSet('today', t);
   try { localStorage.setItem('oyakusoku2.settings', s); localStorage.setItem('oyakusoku2.today', t); } catch (e) {}
@@ -302,16 +329,18 @@ const bigName = c => `<div class="pill" style="font-size:${c.label.length > 5 ? 
 const screen = document.getElementById('screen');
 let shown = '';
 function seqCards() { return (today.seq || []).map(card).filter(Boolean); }
+const tmin = c => c.min + (today.extra || 0); // きょう＋／−した分を足したタイマーの長さ
 
 function render() {
   if (today.seq === null) return renderJibun();
   const seq = seqCards(), cur = seq[today.idx];
   if (!cur || cur.kind === 'end') return renderNenne();
   if (cur.kind === 'timer' && today.timerStart) {
-    const left = timerLeft(today.timerStart, cur.min, Date.now());
+    const left = timerLeft(today.timerStart, tmin(cur), Date.now());
     shown = left > 0 ? 'timer' : 'end';
     screen.innerHTML = `<div class="tscreen">
       ${left > 0 ? `<div class="tleft"><div class="tcard sm" style="background:${col(cur)}"><div class="e">${cur.icon}</div>${bigName(cur)}</div>
+        <div class="tpm"><button class="owaru" data-act="pm" data-v="-5">− 5ふん</button><button class="owaru" data-act="pm" data-v="5">＋ 5ふん</button></div>
         <button class="owaru" data-act="done">もう おわる</button></div>
       <button class="dialbtn" id="dial" data-act="nokori" aria-label="のこりを きく">${dialHtml(cur, left)}</button>` : `${dialHtml(cur, 0)}<div class="endtext">
         <div style="font-size:44px;font-weight:800;line-height:1.4">おしまいの じかん だよ</div>
@@ -320,7 +349,7 @@ function render() {
     return;
   }
   shown = 'board';
-  const strip = seq.map((c, i) => `<div class="mini ${i < today.idx ? 'done' : i === today.idx ? 'now' : ''}" style="background:${col(c)}">
+  const strip = seq.map((c, i) => `<div class="mini ${i < today.idx ? 'done' : i === today.idx ? 'now' : ''}" data-i="${i}" style="background:${col(c)}">
     <div class="e">${c.icon}</div><div class="n">${esc(c.label)}</div>${i < today.idx ? '<div class="check">✓</div>' : ''}</div>`).join('');
   screen.innerHTML = `<div class="board"><div class="strip">${strip}</div><div class="main">
     <div class="card yura" style="background:${col(cur)}"><div class="e">${cur.icon}</div>${bigName(cur)}</div>
@@ -361,7 +390,7 @@ document.getElementById('app').addEventListener('click', e => {
   const act = b.dataset.act;
   if (act === 'done' || act === 'start') { busy = true; setTimeout(() => (busy = false), 900); }
   if (act === 'start') {
-    today.timerStart = Date.now(); today.chimed = false; save();
+    today.timerStart = Date.now(); today.chimed = false; today.extra = 0; save();
     beep([523, 659]); keepAwake(true); render();
   } else if (act === 'done') {
     const seq = seqCards(), prev = seq[today.idx], next = seq[today.idx + 1];
@@ -375,10 +404,16 @@ document.getElementById('app').addEventListener('click', e => {
     render();
   } else if (act === 'nokori') {
     // 子どもが自分で聞いたときだけ言う（こちらからの「あと5分」の予告はしない）
-    const cur = seqCards()[today.idx], mins = Math.ceil(timerLeft(today.timerStart, cur.min, Date.now()) / 60000);
+    const cur = seqCards()[today.idx], mins = Math.ceil(timerLeft(today.timerStart, tmin(cur), Date.now()) / 60000);
     const msg = mins > 1 ? `あと ${mins}ふん だよ` : 'もう すこし だよ';
     b.classList.remove('pyon'); void b.offsetWidth; b.classList.add('pyon');
     beep([880]); say(msg); toast(msg);
+  } else if (act === 'pm') {
+    const cur = seqCards()[today.idx], now = Date.now();
+    today.extra = adjExtra(today.extra || 0, +b.dataset.v, today.timerStart, cur.min, now); save();
+    const mins = Math.ceil(timerLeft(today.timerStart, tmin(cur), now) / 60000), msg = `あと ${mins}ふん だよ`;
+    document.getElementById('dial').innerHTML = dialHtml(cur, timerLeft(today.timerStart, tmin(cur), now));
+    beep([+b.dataset.v > 0 ? 880 : 440]); say(msg); toast(msg);
   } else if (act === 'pick') {
     const ids = dayIds(set), c = card(b.dataset.id);
     const kTotal = ids.filter(id => card(id).early).length, kLeft = ids.filter(id => card(id).early && !today.picks.includes(id)).length;
@@ -399,12 +434,47 @@ document.getElementById('app').addEventListener('click', e => {
   }
 });
 
+// 上の列のカード：さわってすぐ離したら説明、横に動かしたら並べかえ（いまのカードから ねんねの手前まで）
+const info = document.getElementById('info');
+const descOf = c => c.desc ?? (DEFAULT_CARDS.find(d => d.id === c.id) || {}).desc ?? '';
+function showInfo(c) {
+  const d = descOf(c);
+  info.innerHTML = `<div class="box" style="background:${col(c)}"><div class="e">${c.icon}</div>
+    <div>${bigName(c)}${d ? `<div class="d">${esc(d)}</div>` : ''}</div></div>`;
+  info.classList.add('open'); say(d ? `${c.label}。${d}` : c.label);
+}
+info.addEventListener('click', () => info.classList.remove('open'));
+let drag = null;
+screen.addEventListener('pointerdown', e => {
+  const m = e.target.closest('.mini'); if (!m) return;
+  drag = { m, i: +m.dataset.i, x: e.clientX, moved: false };
+  m.setPointerCapture(e.pointerId);
+});
+screen.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x;
+  if (!drag.moved && Math.abs(dx) < 12) return;
+  if (drag.i < today.idx || drag.i >= today.seq.length - 1) return; // おわったカードと ねんねは動かさない
+  drag.moved = true; drag.m.classList.add('drag');
+  drag.m.style.transform = `translateX(${dx / (document.getElementById('app').getBoundingClientRect().width / 960)}px) scale(1.08)`;
+});
+screen.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const { m, i, moved } = drag; drag = null;
+  if (!moved) return showInfo(seqCards()[i]);
+  // 指を離した場所に一番近いカードの位置へ
+  const minis = [...screen.querySelectorAll('.mini')].filter(x => x !== m);
+  let to = minis.filter(x => { const r = x.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; }).length;
+  today.seq = moveCard(today.seq, i, to, today.idx); save(); beep([660]); render();
+});
+screen.addEventListener('pointercancel', () => { drag = null; shown = ''; render(); });
+
 // 1秒ごと：タイマーと時計を動かす。日付が変わったら はじめから
 setInterval(() => {
   if (today.date !== todayStr()) { today = newDay(); save(); shown = ''; render(); return; }
   const cur = seqCards()[today.idx];
   if (shown === 'timer' && cur && today.timerStart) {
-    const left = timerLeft(today.timerStart, cur.min, Date.now());
+    const left = timerLeft(today.timerStart, tmin(cur), Date.now());
     if (left > 0) { document.getElementById('dial').innerHTML = dialHtml(cur, left); return; }
     if (!today.chimed) {
       today.chimed = true; save();
@@ -450,6 +520,7 @@ function drawAdult() {
   const book = draft.cards.map((c, i) => `<div class="row">
     <select data-f="icon" data-i="${i}" aria-label="絵">${opt(ICONS.map(x => [x, x]), c.icon)}</select>
     <input class="name" data-f="label" data-i="${i}" value="${esc(c.label)}" aria-label="名前">
+    <input class="desc" data-f="desc" data-i="${i}" value="${esc(descOf(c))}" placeholder="せつめい" aria-label="せつめい">
     <select data-f="color" data-i="${i}" aria-label="色">${opt(Object.entries(COLORS).map(([k, v]) => [k, v[0]]), c.color)}</select>
     ${c.kind === 'end' ? '<span class="hint">さいごに固定</span>' : `
     <select data-f="kind" data-i="${i}" aria-label="種類">${opt([['done', 'できた'], ['timer', 'タイマー']], c.kind)}</select>
@@ -474,8 +545,11 @@ function drawAdult() {
       <p class="hint">ねんねまで1時間を切ると、時計に紺色が出ます。</p></section>
     <section><h3>カード帳</h3>${book}<div class="bar" style="margin-top:10px"><button data-a="new">＋ カードを作る</button></div></section>
     <section><div class="bar"><button data-a="back1">ひとつ もどす</button><button data-a="restart" class="warn">きょうを はじめから</button>
-      <button data-a="reset" class="warn">さいしょの設定に もどす</button></div></section></div>`;
+      <button data-a="reset" class="warn">さいしょの設定に もどす</button></div></section>
+    <p class="hint">確認用：版 ${APP_VER} ／ 開いたときの読み込み元：${loadedFrom} ／ そのとき残っていた保存：${stamp(loadedSavedAt)} ／ 消されにくい設定：${persisted}</p></div>`;
 }
+const stamp = t => t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'なし';
+let persisted = '不明';
 adult.addEventListener('input', e => {
   const t = e.target, f = t.dataset.f; if (!f) return;
   if (f === 'bedtime') { if (t.value) { draft.bedtime = t.value; commit(); } return; }
@@ -525,6 +599,10 @@ if (location.search.includes('test')) {
   ok(s && s[0] === 60 && s[1] === 360, 'ねんねまで50分の紺色');
   ok(minuteSector(t(18, 0), '20:00') === null && minuteSector(t(20, 30), '20:00') === null, '1時間より前・過ぎたら紺色なし');
   ok(JSON.stringify(dayIds({ order: ['tv', 'x', 'nenne'], cards: DEFAULT_CARDS })) === '["tv"]', '消えたカードとねんねは並びに入れない');
+  ok(moveCard(['a','b','c','d','n'], 3, 1, 1).join('') === 'adbcn', 'うしろのカードを前へ');
+  ok(moveCard(['a','b','c','d','n'], 1, 9, 1).join('') === 'acdbn' && moveCard(['a','b','c','n'], 1, 0, 1).join('') === 'abcn', 'ねんねの後ろ・おわったカードの前には行かない');
+  ok(moveCard(['a','b','n'], 0, 1, 1).join('') === 'abn', 'おわったカードは動かない');
+  ok(adjExtra(0, 5, 0, 10, 0) === 5 && adjExtra(0, -5, 0, 3, 0) === -2 && adjExtra(0, 5, 0, 58, 0) === 2, '＋−5ふん（残りは1〜60分）');
   ok(todayStr(new Date(2026, 0, 5)) === '2026-01-05', '日付の形');
   ok(parseToday(JSON.stringify({ date: '2000-01-01', idx: 3 })) === null && parseToday(JSON.stringify({ date: todayStr(), idx: 3 })).idx === 3, 'きのうの記録は使わない');
   ok(parseSettings('こわれた') === null && parseSettings(null) === null, 'こわれた保存は無視');
@@ -534,14 +612,14 @@ if (location.search.includes('test')) {
 // IndexedDB の中身があればそちらを使ってから、画面を出す
 (async () => {
   const s = parseSettings(await idbGet('settings')), t = parseToday(await idbGet('today'));
-  if (s) set = s;
+  if (s) { set = s; loadedFrom = '保存データ（IndexedDB）'; loadedSavedAt = s.savedAt || 0; }
   if (t) today = t;
   else if (s && !parseToday(localStorage.getItem('oyakusoku2.today'))) today = newDay();
   render();
   if (today.timerStart) keepAwake(true);
 })();
 // 容量が足りなくなっても、ブラウザに消されないように頼む
-if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(v => (persisted = v ? 'はい' : 'いいえ')).catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
