@@ -59,6 +59,13 @@
   .hole { width: 200px; height: 200px; border-radius: 50%; background: #FFF4DC; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   .hole .l { font-size: 22px; font-weight: 800; color: #6B5B45; }
   .hole .t { font-size: 64px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .tleft { display: flex; flex-direction: column; gap: 22px; }
+  .tcard.sm { height: 300px; gap: 14px; } .tcard.sm .e { font-size: 120px; }
+  .owaru { height: 84px; border-radius: 28px; border: 4px solid #D8C59A; background: #fff; font-size: 36px; font-weight: 800; color: #6B5B45; }
+  .owaru:active { transform: translateY(4px); }
+  .dialbtn { border: 0; padding: 0; background: none; border-radius: 50%; }
+  .pyon { animation: pyon .4s; }
+  @keyframes pyon { 40% { transform: scale(1.04); } }
   .endtext { width: 380px; display: flex; flex-direction: column; gap: 24px; }
 
   /* じぶんで きめる */
@@ -172,21 +179,37 @@ function minuteSector(now, bedtime) {
 }
 
 // ===== 保存（端末の中だけ） =====
-function loadSettings() {
-  try { const v = JSON.parse(localStorage.getItem('oyakusoku2.settings')); if (v && Array.isArray(v.cards)) return v; } catch (e) {}
-  return structuredClone(DEFAULT_SETTINGS);
+// localStorage は書いた中身を数秒ためてから書き込むので、その前にアプリを閉じると前の状態に戻る。
+// IndexedDB（ブラウザの中のデータベース）は書いたらすぐ確定するので、こちらを正にする。localStorage は予備
+function parseSettings(str) {
+  try { const v = JSON.parse(str); if (v && Array.isArray(v.cards)) return v; } catch (e) {}
+  return null;
 }
+function parseToday(str) {
+  try { const v = JSON.parse(str); if (v && v.date === todayStr()) return v; } catch (e) {}
+  return null;
+}
+const dbp = new Promise(res => {
+  try {
+    const r = indexedDB.open('oyakusoku', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => res(null);
+  } catch (e) { res(null); }
+});
+async function idbGet(k) {
+  const d = await dbp; if (!d) return null;
+  return new Promise(res => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result ?? null); q.onerror = () => res(null); });
+}
+async function idbSet(k, v) { const d = await dbp; if (d) d.transaction('kv', 'readwrite').objectStore('kv').put(v, k); }
 function newDay() {
   return { date: todayStr(), seq: set.mode === 'oya' ? [...dayIds(set), 'nenne'] : null, idx: 0, timerStart: null, chimed: false, picks: [] };
 }
-let set = loadSettings();
-let today = (() => {
-  try { const v = JSON.parse(localStorage.getItem('oyakusoku2.today')); if (v && v.date === todayStr()) return v; } catch (e) {}
-  return newDay();
-})();
+let set = parseSettings(localStorage.getItem('oyakusoku2.settings')) || structuredClone(DEFAULT_SETTINGS);
+let today = parseToday(localStorage.getItem('oyakusoku2.today')) || newDay();
 function save() {
-  localStorage.setItem('oyakusoku2.settings', JSON.stringify(set));
-  localStorage.setItem('oyakusoku2.today', JSON.stringify(today));
+  const s = JSON.stringify(set), t = JSON.stringify(today);
+  idbSet('settings', s); idbSet('today', t);
+  try { localStorage.setItem('oyakusoku2.settings', s); localStorage.setItem('oyakusoku2.today', t); } catch (e) {}
 }
 const card = id => set.cards.find(c => c.id === id);
 const col = c => (COLORS[c.color] || COLORS.yellow)[1];
@@ -287,8 +310,9 @@ function render() {
     const left = timerLeft(today.timerStart, cur.min, Date.now());
     shown = left > 0 ? 'timer' : 'end';
     screen.innerHTML = `<div class="tscreen">
-      ${left > 0 ? `<div class="tcard" style="background:${col(cur)}"><div class="e">${cur.icon}</div>${bigName(cur)}</div>
-      <div id="dial">${dialHtml(cur, left)}</div>` : `${dialHtml(cur, 0)}<div class="endtext">
+      ${left > 0 ? `<div class="tleft"><div class="tcard sm" style="background:${col(cur)}"><div class="e">${cur.icon}</div>${bigName(cur)}</div>
+        <button class="owaru" data-act="done">もう おわる</button></div>
+      <button class="dialbtn" id="dial" data-act="nokori" aria-label="のこりを きく">${dialHtml(cur, left)}</button>` : `${dialHtml(cur, 0)}<div class="endtext">
         <div style="font-size:44px;font-weight:800;line-height:1.4">おしまいの じかん だよ</div>
         ${cur.id === 'tv' || cur.icon === '📺' ? '<div style="font-size:30px;font-weight:800;color:#3566C9">いまの どうがで おしまい</div>' : ''}
         <button class="big yura" style="height:170px" data-act="done">おしまい</button></div>`}</div>`;
@@ -348,6 +372,12 @@ document.getElementById('app').addEventListener('click', e => {
       say(`${prev.label} おしまい。つぎは ${next.label} だよ`);
     } else { beep([523, 659, 784, 1046]); say('おやすみなさい'); }
     render();
+  } else if (act === 'nokori') {
+    // 子どもが自分で聞いたときだけ言う（こちらからの「あと5分」の予告はしない）
+    const cur = seqCards()[today.idx], mins = Math.ceil(timerLeft(today.timerStart, cur.min, Date.now()) / 60000);
+    const msg = mins > 1 ? `あと ${mins}ふん だよ` : 'もう すこし だよ';
+    b.classList.remove('pyon'); void b.offsetWidth; b.classList.add('pyon');
+    beep([880]); say(msg); toast(msg);
   } else if (act === 'pick') {
     const ids = dayIds(set), c = card(b.dataset.id);
     const kTotal = ids.filter(id => card(id).early).length, kLeft = ids.filter(id => card(id).early && !today.picks.includes(id)).length;
@@ -485,11 +515,22 @@ if (location.search.includes('test')) {
   ok(minuteSector(t(18, 0), '20:00') === null && minuteSector(t(20, 30), '20:00') === null, '1時間より前・過ぎたら紺色なし');
   ok(JSON.stringify(dayIds({ order: ['tv', 'x', 'nenne'], cards: DEFAULT_CARDS })) === '["tv"]', '消えたカードとねんねは並びに入れない');
   ok(todayStr(new Date(2026, 0, 5)) === '2026-01-05', '日付の形');
+  ok(parseToday(JSON.stringify({ date: '2000-01-01', idx: 3 })) === null && parseToday(JSON.stringify({ date: todayStr(), idx: 3 })).idx === 3, 'きのうの記録は使わない');
+  ok(parseSettings('こわれた') === null && parseSettings(null) === null, 'こわれた保存は無視');
   console.log(ng ? `self-check NG ${ng}` : 'self-check done');
 }
 
-render();
-if (today.timerStart) keepAwake(true);
+// IndexedDB の中身があればそちらを使ってから、画面を出す
+(async () => {
+  const s = parseSettings(await idbGet('settings')), t = parseToday(await idbGet('today'));
+  if (s) set = s;
+  if (t) today = t;
+  else if (s && !parseToday(localStorage.getItem('oyakusoku2.today'))) today = newDay();
+  render();
+  if (today.timerStart) keepAwake(true);
+})();
+// 容量が足りなくなっても、ブラウザに消されないように頼む
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

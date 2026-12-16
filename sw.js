@@ -1,5 +1,5 @@
 // 変更したら VERSION を上げる（端末に新しい版が届く）
-const VERSION = 'oyakusoku-v2';
+const VERSION = 'oyakusoku-v3';
 const FILES = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
