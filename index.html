@@ -227,11 +227,46 @@ async function idbSet(k, v) { const d = await dbp; if (d) d.transaction('kv', 'r
 function newDay() {
   return { date: todayStr(), seq: set.mode === 'oya' ? [...dayIds(set), 'nenne'] : null, idx: 0, timerStart: null, chimed: false, picks: [] };
 }
-const APP_VER = 'v5';
-let set = parseSettings(localStorage.getItem('oyakusoku2.settings'));
-let loadedFrom = set ? '予備（localStorage）' : 'なし（さいしょの設定）'; // 確認用：開いたとき、どこから読めたか
+// ===== 設定をURLに入れる =====
+// Amazon Kids のブラウザは閉じると保存データを消すので、設定はURL（?s=…）に入れて、そのURLを登録してもらう。
+// 短くするため、さいしょのカードと同じところは入れない
+const CARD_KEYS = ['icon', 'label', 'color', 'kind', 'min', 'early', 'desc'];
+function toParam(s) {
+  const o = { m: s.mode, o: s.order, g: s.guard, b: s.bedtime };
+  const c = s.cards.filter(x => { const d = DEFAULT_CARDS.find(y => y.id === x.id); return !d || CARD_KEYS.some(k => ((k === 'desc' ? x.desc ?? d.desc : x[k]) ?? null) !== (d[k] ?? null)); })
+    .map(x => Object.fromEntries(['id', ...CARD_KEYS].filter(k => x[k] !== undefined).map(k => [k, x[k]])));
+  const d = DEFAULT_CARDS.filter(x => !s.cards.some(y => y.id === x.id)).map(x => x.id);
+  if (c.length) o.c = c;
+  if (d.length) o.d = d;
+  const bytes = new TextEncoder().encode(JSON.stringify(o));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function fromParam(str) {
+  try {
+    const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+    const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, ch => ch.charCodeAt(0))));
+    if (!['oya', 'jibun'].includes(o.m) || !Array.isArray(o.o) || !/^\d\d:\d\d$/.test(o.b)) return null;
+    const cards = structuredClone(DEFAULT_CARDS).filter(x => !(o.d || []).includes(x.id));
+    (o.c || []).forEach(x => { const i = cards.findIndex(y => y.id === x.id); if (i >= 0) cards[i] = x; else cards.splice(cards.length - 1, 0, x); });
+    return { mode: o.m, cards, order: o.o, guard: +o.g || 0, bedtime: o.b };
+  } catch (e) { return null; }
+}
+const urlOf = s => location.origin + location.pathname + '?s=' + toParam(s);
+// 保存してあったきょうの進み具合が、いまの設定と合うか（合わなければ はじめから）
+function fitToday(t, s) {
+  if (!t) return false;
+  if (t.seq === null) return s.mode === 'jibun';
+  return [...t.seq].sort().join() === [...dayIds(s), 'nenne'].sort().join();
+}
+
+const APP_VER = 'v6';
+const openedParam = new URLSearchParams(location.search).get('s'); // 開いたときのURLに入っていた設定（登録してあるURL）
+const urlSet = openedParam && fromParam(openedParam);
+let set = urlSet || parseSettings(localStorage.getItem('oyakusoku2.settings'));
+let loadedFrom = urlSet ? 'URL' : set ? '予備（localStorage）' : 'なし（さいしょの設定）'; // 確認用：開いたとき、どこから読めたか
 set = set || structuredClone(DEFAULT_SETTINGS);
-let today = parseToday(localStorage.getItem('oyakusoku2.today')) || newDay();
+let today = parseToday(localStorage.getItem('oyakusoku2.today'));
+if (!fitToday(today, set)) today = newDay();
 let loadedSavedAt = set.savedAt || 0;
 function save() {
   set.savedAt = Date.now();
@@ -497,7 +532,8 @@ function openAdult() {
   gear.classList.remove('pressing'); draft = structuredClone(set); drawAdult(); adult.classList.add('open');
   history.pushState({ adult: 1 }, ''); // ブラウザの「戻る」でアプリを抜けず、ボードに戻るため
 }
-function closeAdult() { adult.classList.remove('open'); }
+// 閉じたら、アドレス欄をいまの設定のURLにしておく（読み込み直しても同じ設定で開く）
+function closeAdult() { adult.classList.remove('open'); history.replaceState(null, '', urlOf(set)); }
 addEventListener('popstate', closeAdult);
 // 変えたらその場で保存する（✖やブラウザの戻るで抜けても消えないように）
 function commit() {
@@ -507,6 +543,15 @@ function commit() {
   set = next;
   if (changed) today = newDay(); // 並びやモードを変えたら、きょうは はじめから
   save(); shown = ''; render();
+  history.replaceState(history.state, '', urlOf(set));
+  if (document.getElementById('kidsurl')) drawUrl();
+}
+// 登録用URLと「同じ／ちがう」だけ書き直す（入力中の欄を作り直さないため）
+function drawUrl() {
+  const same = toParam(draft) === openedParam, b = document.getElementById('urlsame');
+  document.getElementById('kidsurl').value = urlOf(draft);
+  b.textContent = same ? '✓ 開いたときのURLと同じ設定です' : '！ 開いたときのURLと設定がちがいます';
+  b.style.color = same ? '#2E7D32' : '#B03A3A';
 }
 function drawAdult() {
   const opt = (list, v) => list.map(([val, txt]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${txt}</option>`).join('');
@@ -530,6 +575,11 @@ function drawAdult() {
   adult.innerHTML = `<div class="in">
     <header><h2>おとなモード</h2><button class="dark" data-a="close">ボードにもどる</button></header>
     <p class="hint">変えたところは、その場で保存されます。</p>
+    <section><h3>Amazon Kids に登録するURL</h3>
+      <textarea id="kidsurl" readonly rows="3" style="width:100%;font:inherit;font-size:14px;word-break:break-all" aria-label="登録するURL">${esc(urlOf(draft))}</textarea>
+      <div class="bar"><button data-a="copy" class="dark">URLを コピー</button>
+      <b id="urlsame"></b></div>
+      <p class="hint">Amazon Kids は、アプリを閉じると保存した設定を消します。設定を変えたら、このURLを保護者の設定でウェブサイトとして登録し直し、前のものは外してください。登録し直さないと、閉じたあと前の設定に戻ります。</p></section>
     <section><h3>モード</h3><div class="bar">
       <button data-a="mode" data-v="oya" class="${draft.mode === 'oya' ? 'on' : ''}">おやがきめる</button>
       <button data-a="mode" data-v="jibun" class="${draft.mode === 'jibun' ? 'on' : ''}">じぶんできめる</button></div>
@@ -547,6 +597,7 @@ function drawAdult() {
     <section><div class="bar"><button data-a="back1">ひとつ もどす</button><button data-a="restart" class="warn">きょうを はじめから</button>
       <button data-a="reset" class="warn">さいしょの設定に もどす</button></div></section>
     <p class="hint">確認用：版 ${APP_VER} ／ 開いたときの読み込み元：${loadedFrom} ／ そのとき残っていた保存：${stamp(loadedSavedAt)} ／ 消されにくい設定：${persisted}</p></div>`;
+  drawUrl();
 }
 const stamp = t => t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'なし';
 let persisted = '不明';
@@ -575,6 +626,11 @@ adult.addEventListener('click', e => {
   else if (a === 'reset') { if (!confirm('カード帳と並びを、さいしょの設定に戻しますか？')) return; draft = structuredClone(DEFAULT_SETTINGS); }
   else if (a === 'back1') { if (today.idx > 0) today.idx--; today.timerStart = null; today.chimed = false; save(); shown = ''; render(); toast('ひとつ もどしました'); return; }
   else if (a === 'restart') { today = newDay(); save(); shown = ''; render(); toast('はじめから'); return; }
+  else if (a === 'copy') {
+    const t = document.getElementById('kidsurl'); t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => alert('コピーしました'), () => alert('コピーできませんでした。URLを長押しして全部選んで、コピーしてください。'));
+    return;
+  }
   else if (a === 'close') { if (history.state && history.state.adult) history.back(); else closeAdult(); return; }
   commit(); drawAdult();
 });
@@ -603,6 +659,14 @@ if (location.search.includes('test')) {
   ok(moveCard(['a','b','c','d','n'], 1, 9, 1).join('') === 'acdbn' && moveCard(['a','b','c','n'], 1, 0, 1).join('') === 'abcn', 'ねんねの後ろ・おわったカードの前には行かない');
   ok(moveCard(['a','b','n'], 0, 1, 1).join('') === 'abn', 'おわったカードは動かない');
   ok(adjExtra(0, 5, 0, 10, 0) === 5 && adjExtra(0, -5, 0, 3, 0) === -2 && adjExtra(0, 5, 0, 58, 0) === 2, '＋−5ふん（残りは1〜60分）');
+  const rt = x => JSON.stringify(fromParam(toParam(x)));
+  ok(rt(DEFAULT_SETTINGS) === JSON.stringify({ mode: 'oya', cards: DEFAULT_CARDS, order: DEFAULT_SETTINGS.order, guard: 3, bedtime: '20:00' }), 'URLから同じ設定に戻る');
+  const s2 = structuredClone(DEFAULT_SETTINGS); s2.mode = 'jibun'; s2.bedtime = '20:45'; s2.cards[1].label = 'ばんごはん'; s2.cards.splice(0, 1);
+  s2.cards.splice(s2.cards.length - 1, 0, { id: 'c1', icon: '🎨', label: 'おえかき', color: 'pink', kind: 'timer', min: 15 });
+  ok(rt(s2) === JSON.stringify({ mode: 'jibun', cards: s2.cards, order: s2.order, guard: 3, bedtime: '20:45' }), 'カードを変えた・消した・作った設定もURLで戻る');
+  ok(toParam(DEFAULT_SETTINGS).length < 200, 'さいしょの設定のURLは短い');
+  ok(fromParam('こわれた') === null && fromParam('') === null, 'こわれたURLは無視');
+  ok(fitToday({ seq: ['tv', 'gohan', 'nenne'] }, { mode: 'oya', order: ['gohan', 'tv'], cards: DEFAULT_CARDS }) && !fitToday({ seq: ['gohan', 'nenne'] }, { mode: 'oya', order: ['gohan', 'tv'], cards: DEFAULT_CARDS }), '並べかえた日はそのまま、カードが変わったら はじめから');
   ok(todayStr(new Date(2026, 0, 5)) === '2026-01-05', '日付の形');
   ok(parseToday(JSON.stringify({ date: '2000-01-01', idx: 3 })) === null && parseToday(JSON.stringify({ date: todayStr(), idx: 3 })).idx === 3, 'きのうの記録は使わない');
   ok(parseSettings('こわれた') === null && parseSettings(null) === null, 'こわれた保存は無視');
@@ -612,9 +676,9 @@ if (location.search.includes('test')) {
 // IndexedDB の中身があればそちらを使ってから、画面を出す
 (async () => {
   const s = parseSettings(await idbGet('settings')), t = parseToday(await idbGet('today'));
-  if (s) { set = s; loadedFrom = '保存データ（IndexedDB）'; loadedSavedAt = s.savedAt || 0; }
-  if (t) today = t;
-  else if (s && !parseToday(localStorage.getItem('oyakusoku2.today'))) today = newDay();
+  if (s && !urlSet) { set = s; loadedFrom = '保存データ（IndexedDB）'; loadedSavedAt = s.savedAt || 0; }
+  if (fitToday(t, set)) today = t;
+  else if (!fitToday(today, set)) today = newDay();
   render();
   if (today.timerStart) keepAwake(true);
 })();
