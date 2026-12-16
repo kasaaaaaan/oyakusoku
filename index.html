@@ -423,7 +423,21 @@ let pressT, draft;
 gear.addEventListener('pointerdown', () => { gear.classList.add('pressing'); pressT = setTimeout(openAdult, 1500); });
 ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => gear.addEventListener(ev, () => { gear.classList.remove('pressing'); clearTimeout(pressT); }));
 
-function openAdult() { gear.classList.remove('pressing'); draft = structuredClone(set); drawAdult(); adult.classList.add('open'); }
+function openAdult() {
+  gear.classList.remove('pressing'); draft = structuredClone(set); drawAdult(); adult.classList.add('open');
+  history.pushState({ adult: 1 }, ''); // ブラウザの「戻る」でアプリを抜けず、ボードに戻るため
+}
+function closeAdult() { adult.classList.remove('open'); }
+addEventListener('popstate', closeAdult);
+// 変えたらその場で保存する（✖やブラウザの戻るで抜けても消えないように）
+function commit() {
+  const next = structuredClone(draft);
+  next.cards.forEach(c => (c.label = c.label.trim() || '？'));
+  const changed = next.mode !== set.mode || JSON.stringify(dayIds(next)) !== JSON.stringify(dayIds(set));
+  set = next;
+  if (changed) today = newDay(); // 並びやモードを変えたら、きょうは はじめから
+  save(); shown = ''; render();
+}
 function drawAdult() {
   const opt = (list, v) => list.map(([val, txt]) => `<option value="${val}" ${val === v ? 'selected' : ''}>${txt}</option>`).join('');
   const dc = id => draft.cards.find(c => c.id === id);
@@ -443,7 +457,8 @@ function drawAdult() {
     <label><input type="checkbox" data-f="early" data-i="${i}" ${c.early ? 'checked' : ''}> まえのほうだけ</label>
     <button data-a="del" data-i="${i}" class="warn">消す</button>`}</div>`).join('');
   adult.innerHTML = `<div class="in">
-    <header><h2>おとなモード</h2><button class="dark" data-a="close">ほぞんして ボードにもどる</button></header>
+    <header><h2>おとなモード</h2><button class="dark" data-a="close">ボードにもどる</button></header>
+    <p class="hint">変えたところは、その場で保存されます。</p>
     <section><h3>モード</h3><div class="bar">
       <button data-a="mode" data-v="oya" class="${draft.mode === 'oya' ? 'on' : ''}">おやがきめる</button>
       <button data-a="mode" data-v="jibun" class="${draft.mode === 'jibun' ? 'on' : ''}">じぶんできめる</button></div>
@@ -463,13 +478,14 @@ function drawAdult() {
 }
 adult.addEventListener('input', e => {
   const t = e.target, f = t.dataset.f; if (!f) return;
-  if (f === 'bedtime') { if (t.value) draft.bedtime = t.value; return; }
+  if (f === 'bedtime') { if (t.value) { draft.bedtime = t.value; commit(); } return; }
   const c = draft.cards[t.dataset.i];
   if (f === 'early') c.early = t.checked;
   else if (f === 'min') c.min = Math.max(1, Math.min(90, parseInt(t.value) || 1));
   else c[f] = t.value;
   if (f === 'kind') { if (c.kind === 'timer' && !c.min) c.min = 10; drawAdult(); }
   if (f === 'icon' || f === 'color') drawAdult();
+  commit();
 });
 adult.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return;
@@ -485,14 +501,8 @@ adult.addEventListener('click', e => {
   else if (a === 'reset') { if (!confirm('カード帳と並びを、さいしょの設定に戻しますか？')) return; draft = structuredClone(DEFAULT_SETTINGS); }
   else if (a === 'back1') { if (today.idx > 0) today.idx--; today.timerStart = null; today.chimed = false; save(); shown = ''; render(); toast('ひとつ もどしました'); return; }
   else if (a === 'restart') { today = newDay(); save(); shown = ''; render(); toast('はじめから'); return; }
-  else if (a === 'close') {
-    draft.cards.forEach(c => (c.label = c.label.trim() || '？'));
-    const changed = draft.mode !== set.mode || JSON.stringify(dayIds(draft)) !== JSON.stringify(dayIds(set));
-    set = draft;
-    if (changed) today = newDay(); // 並びやモードを変えたら、きょうは はじめから
-    save(); shown = ''; render(); adult.classList.remove('open'); return;
-  }
-  drawAdult();
+  else if (a === 'close') { if (history.state && history.state.adult) history.back(); else closeAdult(); return; }
+  commit(); drawAdult();
 });
 
 // ===== 画面の大きさに合わせる =====
